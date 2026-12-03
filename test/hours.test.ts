@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
 import { createPeriod, deletePeriod, hoursByMember, hoursSummary, listPeriods } from "@/db/hours";
+import { listSessionsForExport } from "@/db/sessions";
 import { hoursWorkbook } from "@/lib/xlsx";
 import { formatCalendarDate, formatHours } from "@/lib/time";
 import { sql } from "./db-client";
@@ -137,7 +138,7 @@ describe("hoursWorkbook", () => {
     const workbook = new ExcelJS.Workbook();
     // exceljs types its own global Buffer that Node's doesn't match; at
     // runtime load() takes a Node Buffer fine.
-    const file = await hoursWorkbook(await hoursSummary());
+    const file = await hoursWorkbook(await hoursSummary(), await listSessionsForExport());
     await workbook.xlsx.load(file as unknown as Parameters<typeof workbook.xlsx.load>[0]);
     const sheet = workbook.getWorksheet("Hours")!;
 

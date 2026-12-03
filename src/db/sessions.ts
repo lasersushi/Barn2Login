@@ -252,3 +252,62 @@ export async function listFlaggedSessions(days = 14): Promise<FlaggedSession[]> 
     order by cardinality(s.flags) desc, s.check_in_at desc
   `;
 }
+
+export type ExportSession = {
+  first_name: string;
+  last_name: string;
+  day: string; // YYYY-MM-DD, Pacific, the day the session started
+  weekday: string; // "Mon"
+  check_in_at: Date;
+  check_out_at: Date | null;
+  minutes: number | null; // null while open: time counts once they sign out
+  meal: "Lunch" | "Dinner" | null;
+};
+
+// Every session for the Sessions sheet of the .xlsx export, newest first.
+//
+// Meal is for the mentor's dining hall record (not in the spec): Dinner if
+// the session overlaps 6:00-7:00 PM on a weekday, Lunch if it overlaps
+// 12:30-1:30 PM on a Saturday, judged on the Pacific day it started. Any
+// overlap counts; ending at exactly 6:00 doesn't. An open session counts as
+// present until now. The windows are built in Pacific wall-clock time and
+// converted to timestamptz here, so they stay right across DST changes.
+export async function listSessionsForExport(): Promise<ExportSession[]> {
+  return db()<ExportSession[]>`
+    with s as (
+      select
+        s.*,
+        (s.check_in_at at time zone 'America/Los_Angeles')::date as d
+      from sessions s
+    ),
+    w as (
+      select
+        s.*,
+        case
+          when extract(isodow from d) between 1 and 5 then 'Dinner'
+          when extract(isodow from d) = 6 then 'Lunch'
+        end as label,
+        case
+          when extract(isodow from d) between 1 and 5 then (d + time '18:00') at time zone 'America/Los_Angeles'
+          when extract(isodow from d) = 6 then (d + time '12:30') at time zone 'America/Los_Angeles'
+        end as lo,
+        case
+          when extract(isodow from d) between 1 and 5 then (d + time '19:00') at time zone 'America/Los_Angeles'
+          when extract(isodow from d) = 6 then (d + time '13:30') at time zone 'America/Los_Angeles'
+        end as hi
+      from s
+    )
+    select
+      m.first_name, m.last_name,
+      to_char(w.d, 'YYYY-MM-DD') as day,
+      to_char(w.d, 'Dy') as weekday,
+      w.check_in_at, w.check_out_at,
+      round(extract(epoch from (w.check_out_at - w.check_in_at)) / 60)::int as minutes,
+      case
+        when w.check_in_at < w.hi and coalesce(w.check_out_at, now()) > w.lo then w.label
+      end as meal
+    from w
+    join members m on m.id = w.member_id
+    order by w.check_in_at desc, m.last_name, m.first_name
+  `;
+}
