@@ -176,6 +176,14 @@ that *started* inside it and adjustments *entered* inside it (adjustments have
 no "applies to" date). Periods may overlap, and deleting one changes nobody's
 hours. "All time" on that page is the `member_hours` total.
 
+**Export .xlsx** on that page has two sheets: *Hours* (the same table as the
+nightly `hours.csv`) and *Sessions*, one row per session with Pacific
+sign-in and sign-out times and a **Meal** column for the dining hall record.
+Meal is computed at export time, never stored: *Dinner* if the session
+overlaps 6:00–7:00 PM on a weekday, *Lunch* if it overlaps 12:30–1:30 PM on
+a Saturday, judged on the Pacific day it started. Any overlap counts; ending
+at exactly 6:00 does not. An open session counts as present until now.
+
 **Invariant:** a member may have at most one open session at a time. Enforce
 with a partial unique index:
 
