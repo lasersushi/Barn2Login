@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/db/client";
+import { autoSignOut } from "@/db/sessions";
 
 // Mentor override (Design.md §5c): the only path that works with a dead phone,
 // no Discord account, or the kiosk/network down. Sessions are only ever
@@ -28,6 +29,8 @@ export async function overrideSignIn(input: {
       select active from members where id = ${input.memberId} for update
     `;
     if (!member?.active) return { ok: false, reason: "inactive" } as const;
+    // A session left open past the auto sign-out time has already ended.
+    await autoSignOut(tx, input.memberId);
 
     const [open] = await tx`
       select 1 from sessions where member_id = ${input.memberId} and check_out_at is null
@@ -57,6 +60,8 @@ export async function overrideRecordSession(input: {
       select active from members where id = ${input.memberId} for update
     `;
     if (!member?.active) return { ok: false, reason: "inactive" } as const;
+    // A session left open past the auto sign-out time has already ended.
+    await autoSignOut(tx, input.memberId);
 
     const [times] = await tx<{ check_in_at: Date; check_out_at: Date; in_future: boolean }[]>`
       select

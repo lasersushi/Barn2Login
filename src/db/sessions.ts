@@ -11,6 +11,72 @@ const EARLY_ARRIVAL = "1 hour";
 // that nobody signs in and wants to leave within it.
 const REPEAT_IGNORE = "1 minute";
 
+// Sessions longer than this are flagged for review when they close (Design.md
+// §9), however they close. Longer than any real day in the shop, so it's
+// almost always a forgotten sign-out.
+export const LONG_SESSION = "7 hours";
+export const LONG_SESSION_FLAG = "long_session";
+
+type Sql = postgres.Sql | postgres.TransactionSql;
+
+// The new flags for a session being closed. Only valid inside an
+// `update sessions s ... from (...) c` whose new check_out_at is `c.at`:
+// SET expressions see the old row, so this can't read the new check_out_at.
+function flagsOnClose(sql: Sql) {
+  return sql`
+    case when c.at - s.check_in_at > ${LONG_SESSION}::interval
+      then array_append(s.flags, ${LONG_SESSION_FLAG})
+      else s.flags
+    end
+  `;
+}
+
+// Signs out anyone still signed in when the mentor-set auto sign-out time
+// (settings.auto_sign_out_at, Pacific) passed, as of that time, with
+// closed_by = 'auto'. The cutoff is the first one after the session started,
+// so someone who signs in after it is signed out at the next day's.
+//
+// Vercel only runs the cron once a night, so this also runs just before
+// anything that reads or closes an open session (a scan, a mentor sign-out
+// or override, /admin). Pass memberId to do it for one person only.
+export async function autoSignOut(
+  sql: Sql = db(),
+  memberId?: string,
+): Promise<{ first_name: string; last_name: string }[]> {
+  return sql<{ first_name: string; last_name: string }[]>`
+    with due as (
+      select s.id, cutoff.at
+      from sessions s
+      cross join settings st
+      cross join lateral (
+        select (s.check_in_at at time zone 'America/Los_Angeles') as local_in
+      ) i
+      cross join lateral (
+        select (
+          i.local_in::date + st.auto_sign_out_at
+          + case when i.local_in::date + st.auto_sign_out_at > i.local_in
+              then interval '0' else interval '1 day' end
+        ) at time zone 'America/Los_Angeles' as at
+      ) cutoff
+      where s.check_out_at is null
+        and st.auto_sign_out_at is not null
+        and cutoff.at <= now()
+        ${memberId ? sql`and s.member_id = ${memberId}` : sql``}
+    ),
+    closed as (
+      update sessions s
+      set check_out_at = c.at, closed_by = 'auto', flags = ${flagsOnClose(sql)}
+      from due c
+      where s.id = c.id
+      returning s.member_id
+    )
+    select m.first_name, m.last_name
+    from closed
+    join members m on m.id = closed.member_id
+    order by m.last_name, m.first_name
+  `;
+}
+
 export type ScannedMember = {
   first_name: string;
   last_name: string;
@@ -56,6 +122,11 @@ async function toggleSession(tx: postgres.TransactionSql, memberId: string): Pro
     for update
   `;
   if (!member.active) return { ok: false, reason: "inactive" } as const;
+
+  // A session forgotten past the auto sign-out time ends then, so this scan
+  // is a fresh check-in rather than a check-out crediting the whole night.
+  await autoSignOut(tx, memberId);
+
   const scanned = {
     first_name: member.first_name,
     last_name: member.last_name,
@@ -71,10 +142,11 @@ async function toggleSession(tx: postgres.TransactionSql, memberId: string): Pro
 
   // The only UPDATE sessions ever gets from a tap (CLAUDE.md invariant #2).
   const [closed] = await tx<{ check_in_at: Date; check_out_at: Date }[]>`
-    update sessions
-    set check_out_at = now(), closed_by = 'tap'
-    where member_id = ${memberId} and check_out_at is null
-    returning check_in_at, check_out_at
+    update sessions s
+    set check_out_at = c.at, closed_by = 'tap', flags = ${flagsOnClose(tx)}
+    from (select now() as at) c
+    where s.member_id = ${memberId} and s.check_out_at is null
+    returning s.check_in_at, s.check_out_at
   `;
   if (closed) {
     return {
@@ -130,13 +202,17 @@ export async function listOpenSessions(): Promise<OpenSession[]> {
 // Leadership's end-of-day sign-out (/sign-out-all in Discord, or the button
 // on /admin), and the per-person version. Credits time up to now, the same
 // as if each member had tapped out themselves. Returns who was signed out.
+// Sessions already past the auto sign-out time end at that time instead,
+// and aren't in the list.
 export async function signOutAll(): Promise<{ first_name: string; last_name: string }[]> {
+  await autoSignOut();
   return db()<{ first_name: string; last_name: string }[]>`
     with closed as (
-      update sessions
-      set check_out_at = now(), closed_by = 'admin'
-      where check_out_at is null
-      returning member_id
+      update sessions s
+      set check_out_at = c.at, closed_by = 'admin', flags = ${flagsOnClose(db())}
+      from (select now() as at) c
+      where s.check_out_at is null
+      returning s.member_id
     )
     select m.first_name, m.last_name
     from closed c
@@ -146,9 +222,33 @@ export async function signOutAll(): Promise<{ first_name: string; last_name: str
 }
 
 export async function signOutMember(memberId: string): Promise<void> {
+  await autoSignOut(db(), memberId);
   await db()`
-    update sessions
-    set check_out_at = now(), closed_by = 'admin'
-    where member_id = ${memberId} and check_out_at is null
+    update sessions s
+    set check_out_at = c.at, closed_by = 'admin', flags = ${flagsOnClose(db())}
+    from (select now() as at) c
+    where s.member_id = ${memberId} and s.check_out_at is null
+  `;
+}
+
+export type FlaggedSession = {
+  id: string;
+  first_name: string;
+  last_name: string;
+  check_in_at: Date;
+  check_out_at: Date | null;
+  flags: string[];
+};
+
+// The mentor review list (Design.md §9): recent flagged sessions, most
+// flags first.
+export async function listFlaggedSessions(days = 14): Promise<FlaggedSession[]> {
+  return db()<FlaggedSession[]>`
+    select s.id, m.first_name, m.last_name, s.check_in_at, s.check_out_at, s.flags
+    from sessions s
+    join members m on m.id = s.member_id
+    where cardinality(s.flags) > 0
+      and s.check_in_at > now() - make_interval(days => ${days})
+    order by cardinality(s.flags) desc, s.check_in_at desc
   `;
 }

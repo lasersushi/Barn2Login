@@ -9,6 +9,7 @@ import { createPeriod, deletePeriod } from "@/db/hours";
 import { findMemberByDiscordId } from "@/db/members";
 import { overrideRecordSession, overrideSignIn, type OverrideResult } from "@/db/overrides";
 import { signOutAll, signOutMember } from "@/db/sessions";
+import { setAutoSignOutTime } from "@/db/settings";
 import { clearAdminSession, requireAdmin } from "@/lib/auth";
 
 // Every action re-checks the mentor's session: Server Actions can be called
@@ -28,6 +29,15 @@ export async function signOutAllAction() {
 export async function signOutMemberAction(formData: FormData) {
   await requireAdmin();
   await signOutMember(text(formData, "memberId"));
+  revalidatePath("/admin");
+}
+
+// "HH:MM" from <input type="time">, or empty to turn auto sign-out off.
+export async function setAutoSignOutAction(formData: FormData) {
+  await requireAdmin();
+  const time = text(formData, "time");
+  if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) redirect("/admin?error=invalid-time");
+  await setAutoSignOutTime(time || null);
   revalidatePath("/admin");
 }
 
