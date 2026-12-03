@@ -48,6 +48,7 @@ export type Database = {
           member_id: string
           reason: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -103,6 +104,7 @@ export type Database = {
           note: string | null
           starts_at: string
         }
+        ComputedFields: never
         Insert: {
           ends_at: string
           id?: string
@@ -133,6 +135,7 @@ export type Database = {
           subteam: string | null
           token_hash: string | null
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -173,6 +176,7 @@ export type Database = {
           member_id: string | null
           used_at: string | null
         }
+        ComputedFields: never
         Insert: {
           code_hash: string
           created_at?: string
@@ -221,6 +225,7 @@ export type Database = {
           name: string
           starts_on: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -268,6 +273,7 @@ export type Database = {
           note: string | null
           source: string
         }
+        ComputedFields: never
         Insert: {
           check_in_at: string
           check_out_at?: string | null
@@ -338,6 +344,7 @@ export type Database = {
           id: boolean
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           auto_sign_out_at?: string | null
           id?: boolean
@@ -357,6 +364,7 @@ export type Database = {
           member_id: string | null
           total_minutes: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
