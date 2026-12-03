@@ -152,7 +152,7 @@ describe("GET /api/cron/nightly", () => {
     expect((await nightly(request("Bearer wrong"))).status).toBe(401);
   });
 
-  it("backs up to Storage without token hashes, and doesn't sign anyone out", async () => {
+  it("backs up to Storage without token hashes, and signs nobody out while auto sign-out is off", async () => {
     const id = await openSession(await addMember());
     const uploads: { url: string; body: string }[] = [];
     vi.stubGlobal(
@@ -166,7 +166,8 @@ describe("GET /api/cron/nightly", () => {
     const res = await nightly(request("Bearer test-cron-secret"));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(Object.keys(body)).toEqual(["heartbeat", "backup", "reminders"]);
+    expect(Object.keys(body)).toEqual(["heartbeat", "autoSignOut", "backup", "reminders"]);
+    expect(body.autoSignOut).toBe(0);
     expect(body.reminders).toBe("not configured");
     expect(uploads.map((u) => u.url.split("/").slice(-1)[0])).toEqual([
       "hours.csv",

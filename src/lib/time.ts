@@ -47,3 +47,10 @@ export function formatCalendarDate(ymd: string): string {
 export function formatHours(minutes: number): string {
   return (minutes / 60).toFixed(1);
 }
+
+// A Pacific wall-clock "HH:MM" (e.g. settings.auto_sign_out_at), already in
+// the team's zone, so this only changes it to a 12-hour clock: "9:00 PM".
+export function formatClockTime(hhmm: string): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}

@@ -332,6 +332,24 @@ export type Database = {
           },
         ]
       }
+      settings: {
+        Row: {
+          auto_sign_out_at: string | null
+          id: boolean
+          updated_at: string
+        }
+        Insert: {
+          auto_sign_out_at?: string | null
+          id?: boolean
+          updated_at?: string
+        }
+        Update: {
+          auto_sign_out_at?: string | null
+          id?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       member_hours: {

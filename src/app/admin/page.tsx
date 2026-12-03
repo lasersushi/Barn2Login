@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { fetchGuildMembers, type GuildMember } from "@/discord/api";
 import { listMembers, syncRoster, type Member } from "@/db/members";
-import { listOpenSessions } from "@/db/sessions";
+import { autoSignOut, listFlaggedSessions, listOpenSessions, LONG_SESSION_FLAG } from "@/db/sessions";
+import { getAutoSignOutTime } from "@/db/settings";
 import { belongsOnRoster, requireAdmin } from "@/lib/auth";
-import { formatDate, formatTime } from "@/lib/time";
+import { formatClockTime, formatDate, formatDuration, formatTime } from "@/lib/time";
 import {
   logoutAction,
   overrideSignInAction,
+  setAutoSignOutAction,
   signOutAllAction,
   signOutMemberAction,
 } from "./actions";
@@ -18,6 +20,12 @@ const ERRORS: Record<string, string> = {
   "mentor-not-on-roster": "You're not on the roster yet. Reload this page to sync it with Discord, then try again.",
   inactive: "They're inactive because they don't have the member role in Discord.",
   already_signed_in: "They're already signed in.",
+  "invalid-time": "That isn't a valid time.",
+};
+
+const FLAG_LABELS: Record<string, string> = {
+  [LONG_SESSION_FLAG]: "Over 7 hours",
+  admin_override: "Mentor override",
 };
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
@@ -37,7 +45,15 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     syncError = e instanceof Error ? e.message : String(e);
   }
 
-  const [members, open] = await Promise.all([listMembers(), listOpenSessions()]);
+  // The cron only runs at night, so close anything already past the auto
+  // sign-out time before showing who's signed in.
+  await autoSignOut();
+  const [members, open, autoTime, flagged] = await Promise.all([
+    listMembers(),
+    listOpenSessions(),
+    getAutoSignOutTime(),
+    listFlaggedSessions(),
+  ]);
   const guildById = new Map(guild.map((g) => [g.id, g]));
   const signedIn = new Set(open.map((s) => s.member_id));
 
@@ -88,6 +104,66 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <button className="text-xs underline">Sign out</button>
           </form>
         ))}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xl font-semibold">Auto sign-out</h2>
+        <p className="text-sm text-zinc-500">
+          {autoTime
+            ? `Anyone still signed in at ${formatClockTime(autoTime)} (Pacific) is signed out as of ${formatClockTime(autoTime)}.`
+            : "Off. Forgotten sign-outs stay open until someone signs them out or the member scans again."}
+        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <form action={setAutoSignOutAction} className="flex items-center gap-2">
+            <input
+              type="time"
+              name="time"
+              required
+              defaultValue={autoTime ?? "21:00"}
+              className="rounded-md border border-zinc-300 px-2 py-1"
+            />
+            <button className="rounded-md bg-black px-3 py-1 text-white">{autoTime ? "Save" : "Turn on"}</button>
+          </form>
+          {autoTime && (
+            <form action={setAutoSignOutAction}>
+              <input type="hidden" name="time" value="" />
+              <button className="text-sm underline">Turn off</button>
+            </form>
+          )}
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xl font-semibold">Flagged sessions ({flagged.length})</h2>
+        <p className="text-sm text-zinc-500">Last 14 days. Fix wrong hours on the Hours page.</p>
+        {flagged.length === 0 && <p className="text-zinc-500">Nothing flagged.</p>}
+        {flagged.length > 0 && (
+          <table className="w-full text-left text-sm">
+            <thead className="text-zinc-500">
+              <tr>
+                <th className="py-2">Name</th>
+                <th>When</th>
+                <th>Length</th>
+                <th>Flags</th>
+              </tr>
+            </thead>
+            <tbody>
+              {flagged.map((f) => (
+                <tr key={f.id} className="border-t border-zinc-200">
+                  <td className="py-2">
+                    {f.first_name} {f.last_name}
+                  </td>
+                  <td>
+                    {formatDate(f.check_in_at)}, {formatTime(f.check_in_at)}–
+                    {f.check_out_at ? formatTime(f.check_out_at) : "now"}
+                  </td>
+                  <td>{f.check_out_at ? formatDuration(f.check_in_at, f.check_out_at) : "open"}</td>
+                  <td>{f.flags.map((flag) => FLAG_LABELS[flag] ?? flag).join(", ")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
 
       <section className="flex flex-col gap-3">

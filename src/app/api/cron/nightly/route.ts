@@ -1,5 +1,6 @@
 import { db } from "@/db/client";
 import { exportBackups } from "@/db/backup";
+import { autoSignOut } from "@/db/sessions";
 import { sendCompReminders } from "@/discord/reminders";
 import { safeEqual } from "@/lib/crypto";
 import { requireEnv } from "@/lib/env";
@@ -29,6 +30,8 @@ export async function GET(req: Request) {
   // Any query counts as activity, which keeps the free Supabase project
   // from pausing after 7 days idle (Design.md §8), e.g. over the summer.
   await run("heartbeat", async () => (await db()`select now() as at`)[0].at);
+  // Before the backup, so the export has last night's sessions closed.
+  await run("autoSignOut", async () => (await autoSignOut()).length);
   await run("backup", exportBackups);
   await run("reminders", sendCompReminders);
 

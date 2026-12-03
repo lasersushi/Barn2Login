@@ -335,11 +335,13 @@ that fires more often fails at deploy time. Timing is guaranteed only within
 the hour and is UTC-only, so schedule `0 10 * * *` — roughly 2–3am Pacific
 either side of DST, safely outside any meeting.
 
-The job does four things:
+The job does five things:
 
-1. **Heartbeat** — a trivial query, which keeps the Supabase free project from
+1. **Auto sign-out** — close sessions left open past the auto sign-out time
+   (below), before the backup runs.
+2. **Heartbeat** — a trivial query, which keeps the Supabase free project from
    pausing after 7 days of inactivity. Matters over the summer.
-2. **Backup export** — the free tier has no automated backups, and these
+3. **Backup export** — the free tier has no automated backups, and these
    hours are a graduation requirement, so the app makes its own. Each night
    writes one folder per day to **two places**:
    - a private `backups` Supabase Storage bucket, and
@@ -368,9 +370,9 @@ The job does four things:
 
    Without `DRIVE_BACKUP_URL` the Drive copy is skipped and the cron reports
    `"drive": "not configured"`.
-3. **Digest** — post to a mentor-only Discord channel: full attendance for the
+4. **Digest** — post to a mentor-only Discord channel: full attendance for the
    meeting, the flagged-session list, and the backup-to-QR ratio.
-4. **Comp reminders** — 14, 7, 3 and 1 days before a competition, DM
+5. **Comp reminders** — 14, 7, 3 and 1 days before a competition, DM
    everyone with the member role who is short on hours. The requirement is
    env vars, not a table, so changing it means a redeploy:
    - `COMP_DATE` (YYYY-MM-DD, Pacific). Unset turns reminders off.
@@ -385,18 +387,27 @@ The job does four things:
    check themselves anytime with `/hours` (private reply: all-time hours,
    plus progress toward the competition while one is set).
 
-**Closing forgotten sessions is manual, by decision.** Leadership signs
-everyone out at the end of the day with `/sign-out-all` in Discord (limited
-to members with one of the `ADMIN_ROLE_IDS` roles), or with the buttons under "Signed in now" on
-`/admin`. These close at the current time with `closed_by='admin'` and no
-flag — the same as each member tapping out. There is no automatic close: if
-leadership forgets, an open session stays open and the member's next scan
-closes it, so the "longer than 8 hours" flag (§9) is what catches it.
+**Closing forgotten sessions.** Leadership signs everyone out at the end of
+the day with `/sign-out-all` in Discord (limited to members with one of the
+`ADMIN_ROLE_IDS` roles), or with the buttons under "Signed in now" on
+`/admin`. These close at the current time with `closed_by='admin'` — the same
+as each member tapping out.
+
+If leadership forgets, **auto sign-out** catches it. Mentors set a time on
+`/admin` (stored in the one-row `settings` table, a Pacific wall-clock time,
+default 9:00 PM, or off). A session still open when that time passes is closed
+**as of that time**, with `closed_by='auto'` and no flag of its own. The cutoff
+is the first one after check-in, so someone who signs in after it is signed
+out at the next day's. Because Vercel only runs the cron nightly, the same
+close also runs just before anything that reads or closes an open session: a
+kiosk scan, a mentor sign-out or override, and loading `/admin`. So a
+member's first scan the next day is a fresh check-in, not a check-out
+crediting the whole night.
 
 ## 9. Flags and review
 
 Auto-flag a session when it is `source='backup'` or `source='admin'`, longer
-than 8 hours, or created
+than 7 hours (`long_session`, added whenever it closes, however it closes), or created
 within 60 seconds of another backup redemption. `/admin` sorts by flag count.
 
 Target: a mentor reviews a handful of sessions a week, not the whole roster.
