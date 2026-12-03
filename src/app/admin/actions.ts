@@ -39,6 +39,7 @@ export async function setAutoSignOutAction(formData: FormData) {
   if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) redirect("/admin?error=invalid-time");
   await setAutoSignOutTime(time || null);
   revalidatePath("/admin");
+  redirect("/admin?saved=auto-sign-out");
 }
 
 // Overrides and periods record which mentor acted (created_by), so the

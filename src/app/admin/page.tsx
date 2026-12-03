@@ -28,9 +28,13 @@ const FLAG_LABELS: Record<string, string> = {
   admin_override: "Mentor override",
 };
 
-export default async function AdminPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string; saved?: string }>;
+}) {
   await requireAdmin();
-  const { error } = await searchParams;
+  const { error, saved } = await searchParams;
 
   // The roster follows Discord roles, re-synced on every visit. If Discord
   // can't be reached, the roster is shown as of the last successful sync.
@@ -75,6 +79,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       </header>
 
       {error && ERRORS[error] && <p className="rounded-md bg-red-100 p-3 text-red-800">{ERRORS[error]}</p>}
+      {/* Built from the time just read back from the database, so it shows what was actually saved. */}
+      {saved === "auto-sign-out" && (
+        <p className="rounded-md bg-emerald-100 p-3 text-emerald-900">
+          {autoTime ? `Saved. Auto sign-out is now ${formatClockTime(autoTime)}.` : "Saved. Auto sign-out is off."}
+        </p>
+      )}
       {syncError && (
         <p className="rounded-md bg-amber-100 p-3 text-amber-900">
           Couldn&apos;t sync the roster with Discord ({syncError}). This is the roster as of the last sync. Check
