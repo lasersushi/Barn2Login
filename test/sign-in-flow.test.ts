@@ -224,6 +224,15 @@ describe("/my-qr command", () => {
     expect(await rowFor("ada-discord")).toEqual({ first_name: "Ada", last_name: "Lovelace", active: true });
   });
 
+  it("says what to do when Safari won't open the link, and keeps the link alone on the last line", async () => {
+    const res = await handleCommand(interaction("ada-discord", ["role-member"]));
+    const lines = res.data!.content!.split("\n");
+    expect(res.data?.content).toMatch(/Safari says the address is invalid.*Chrome/);
+    // Nothing may follow the link on its line, or Discord could link it wrongly.
+    expect(lines.at(-1)).toMatch(/^https:\/\/barn2\.test\/redeem\/[\w-]{43}$/);
+    expect(res.data!.content!.length).toBeLessThanOrEqual(2000);
+  });
+
   it("lets leadership get a QR without the member role", async () => {
     const res = await handleCommand(interaction("captain-discord", ["role-captain"]));
     expect(res.data?.content).toMatch(/redeem/);
