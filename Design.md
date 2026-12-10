@@ -45,9 +45,6 @@ Vercel (Next.js, TypeScript)
 │                             (Discord login; needs an ADMIN_ROLE_IDS role)
 ├── /api/auth/discord/*       mentor OAuth login + callback
 ├── /api/discord/interactions Discord slash commands (HTTP interactions)
-├── /redeem/[token]           page the one-time link opens; its JS POSTs below
-├── /api/redeem/[token]       issues the phone QR (POST only, so link
-│                             previewers can't burn the one-time link)
 ├── /api/scan                 kiosk POSTs scanned token, gets verdict + identity
 │                             (rejected without the kiosk cookie)
 ├── /api/backup/claim         redeems a backup code submitted via Discord
@@ -199,30 +196,42 @@ Four paths. Each proves something different.
 ### 5a. Primary — permanent phone QR
 
 1. Member runs `/my-qr` in Discord. Once, not every meeting.
-2. Bot replies **ephemerally** with a one-time link (10 minutes, single use).
-3. Member taps the link. `/api/redeem/[token]` makes a new long-lived token,
-   stores its sha256 in `members.qr_token_hash`, and shows the QR
-   (`b2qr:<token>`). The member saves it to Photos.
-4. Every time they arrive or leave, the member scans the saved QR at the iPad.
-5. Kiosk POSTs it to `/api/scan`. Server determines whether this is a
+2. The bot makes a new long-lived token, stores its sha256 in
+   `members.qr_token_hash`, and replies **ephemerally** with the QR
+   (`b2qr:<token>`) as an attached image. The member saves it to Photos.
+   The hash is saved only if Discord accepts the reply, so a QR the member
+   never received can't turn off the one they have.
+3. Every time they arrive or leave, the member scans the saved QR at the iPad.
+4. Kiosk POSTs it to `/api/scan`. Server determines whether this is a
    check-in or check-out from the member's open-session state, writes the
    row, returns the member's name and photo.
-6. Kiosk displays name + photo full-size, and on check-out, session duration.
+5. Kiosk displays name + photo full-size, and on check-out, session duration.
    It also **says the name out loud**: "Welcome, Ada" / "Bye, Ada".
 
-- A member who already has a QR gets no link from `/my-qr`. The bot tells
-  them to use the one in Photos. Without this, someone could tap a new link
+- A member who already has a QR gets no new one from `/my-qr`. The bot
+  tells them to use the one in Photos. Without this, someone could run it
   "just to check" and turn off the QR they saved.
-- `/my-qr reset:True` sends the link anyway. Tapping it replaces the hash, so
-  the old QR stops working. That is how a lost or leaked QR gets turned off.
+- `/my-qr reset:True` sends a new one anyway, replacing the hash, so the
+  old QR stops working. That is how a lost or leaked QR gets turned off.
   The token can't be shown again later; only its hash is kept.
 - A scan is ignored for one minute after the member's last check-in or
   check-out, so a phone held in front of the camera doesn't sign in and
   straight back out.
 - Scans write `source='qr'`, `ip_status` null, no flags.
 
-**Why the redeem link is still there:** it keeps the long-lived token out of
-Discord's message history.
+**Why there's no redeem link (December 2026):** `/my-qr` used to reply with
+a one-time link to a page that showed the QR, to keep the long-lived token
+out of Discord. On one member's iPhone, Safari and Discord's in-app browser
+(built on Safari) refused that link with "Safari can't open the page because
+the address is invalid", while Chrome on the same phone opened it, and every
+other member's link worked. The cause was a Safari-only setting on that
+phone, which nothing on our side can change. The team chose to send the QR
+image in the ephemeral reply instead, so no browser is involved. The cost:
+the image is stored on Discord's CDN, behind signed URLs that expire. The
+reply itself never appears in channel history. Anyone holding a copy of the
+QR can scan it, same as before; `/my-qr reset:True` turns a leaked one off.
+`pending_codes` keeps its `redeem` kind for the old rows; nothing issues
+new ones.
 
 **What the readout replaced (October 2026):** this used to be a one-time QR,
 valid 10 minutes, issued only after an IP check at the tapped link (§6). That
@@ -478,7 +487,7 @@ Ship each step before starting the next.
 2. `/api/discord/interactions` with signature verification and a `/ping`
    command — get this green before writing any real command
 3. Admin roster page + Discord ID linking
-4. `/my-qr` → redeem link → phone QR (was a one-time QR; see §5a)
+4. `/my-qr` → phone QR image in an ephemeral reply (see §5a)
 5. Kiosk page: scan → `/api/scan` → name + photo display
 6. Backup code path
 7. Nightly cron: heartbeat + export (closing sessions is manual, see §8)

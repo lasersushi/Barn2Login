@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET as nightly } from "@/app/api/cron/nightly/route";
 import { signOutAll } from "@/db/sessions";
-import { handleCommand } from "@/discord/commands";
+import { commandReply } from "./command-reply";
 import { isAdmin } from "@/lib/auth";
 import { toCsv } from "@/lib/csv";
 import { sql } from "./db-client";
@@ -65,7 +65,7 @@ describe("/sign-out-all command", () => {
   it("refuses anyone without the leadership role, and signs nobody out", async () => {
     const id = await openSession(await addMember());
     for (const roles of [undefined, [], ["role-member"]]) {
-      const res = await handleCommand(interaction(roles));
+      const res = await commandReply(interaction(roles));
       expect(res.data?.content).toMatch(/Only team leadership/);
     }
     expect((await session(id)).check_out_at).toBeNull();
@@ -73,26 +73,26 @@ describe("/sign-out-all command", () => {
 
   it("accepts any of the listed leadership roles", async () => {
     for (const role of ["role-captain", "role-leadership", "role-mentor"]) {
-      const res = await handleCommand(interaction([role]));
+      const res = await commandReply(interaction([role]));
       expect(res.data?.content).toBe("Nobody was signed in.");
     }
   });
 
   it("refuses when run in a DM, where there are no roles", async () => {
-    const res = await handleCommand({ id: "1", type: 2, token: "t", data: { name: "sign-out-all" }, user: { id: "u", username: "u" } });
+    const res = await commandReply({ id: "1", type: 2, token: "t", data: { name: "sign-out-all" }, user: { id: "u", username: "u" } });
     expect(res.data?.content).toMatch(/Only team leadership/);
   });
 
   it("signs everyone out for leadership and lists them", async () => {
     await openSession(await addMember("Ada", "Lovelace"));
     await openSession(await addMember("Grace", "Hopper"));
-    const res = await handleCommand(interaction(["role-member", "role-leadership"]));
+    const res = await commandReply(interaction(["role-member", "role-leadership"]));
     expect(res.data?.content).toBe("Signed out 2: Grace Hopper, Ada Lovelace");
     expect(res.data?.flags).toBe(64);
   });
 
   it("says so when nobody is signed in", async () => {
-    const res = await handleCommand(interaction(["role-leadership"]));
+    const res = await commandReply(interaction(["role-leadership"]));
     expect(res.data?.content).toBe("Nobody was signed in.");
   });
 });

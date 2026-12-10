@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign, type KeyObject } from "node:crypto";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/discord/interactions/route";
 
 // A real Ed25519 keypair standing in for Discord's. Verification runs for real.
@@ -28,6 +28,25 @@ describe("POST /api/discord/interactions", () => {
     const res = await POST(signedRequest(JSON.stringify({ type: 1 })));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ type: 1 });
+  });
+
+  it("answers /my-qr with 202 and no body once the QR went out through the callback", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    try {
+      const body = JSON.stringify({
+        id: "interaction-1",
+        type: 2,
+        token: "interaction-token",
+        data: { name: "my-qr" },
+        member: { user: { id: "ada-discord", username: "ada" }, roles: ["role-member"], nick: "Ada Lovelace" },
+      });
+      const res = await POST(signedRequest(body));
+      expect(res.status).toBe(202);
+      expect(await res.text()).toBe("");
+      expect(fetchSpy).toHaveBeenCalledOnce();
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it("rejects a body that doesn't match its signature", async () => {

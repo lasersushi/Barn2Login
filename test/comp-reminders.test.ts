@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { handleCommand } from "@/discord/commands";
+import { commandReply } from "./command-reply";
 import { sendCompReminders } from "@/discord/reminders";
 import { compRequirement, daysBetween } from "@/lib/comp";
 import type { Interaction } from "@/discord/types";
@@ -68,7 +68,7 @@ describe("compRequirement", () => {
 
 describe("/hours", () => {
   const hours = (discordId: string) =>
-    handleCommand({
+    commandReply({
       id: "1",
       type: 2,
       token: "t",

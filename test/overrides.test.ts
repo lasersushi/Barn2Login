@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { overrideRecordSession, overrideSignIn } from "@/db/overrides";
-import { issueRedeemCode } from "@/db/codes";
-import { PHONE_QR_PREFIX, redeemForPhoneQr } from "@/db/phone-qr";
+import { issuePhoneQr, PHONE_QR_PREFIX } from "@/db/phone-qr";
 import { scanMemberToken } from "@/db/sessions";
 import { sql } from "./db-client";
 
@@ -59,12 +58,13 @@ describe("overrideSignIn", () => {
   it("is signed out by their next scan, like any session", async () => {
     const [memberId, mentorId] = [await addMember(), await mentor()];
     await overrideSignIn({ memberId, mentorId, note: null });
-    const { token } = await issueRedeemCode(memberId);
-    const qr = await redeemForPhoneQr(token);
-    if (!qr.ok) throw new Error("redeem failed");
+    let qrText = "";
+    await issuePhoneQr(memberId, async (text) => {
+      qrText = text;
+    });
     // Past the one-minute repeat window.
     await sql`update sessions set check_in_at = check_in_at - interval '2 hours'`;
-    const scanned = await scanMemberToken("phone", qr.qrText.slice(PHONE_QR_PREFIX.length));
+    const scanned = await scanMemberToken("phone", qrText.slice(PHONE_QR_PREFIX.length));
     expect(scanned).toMatchObject({ ok: true, action: "check_out" });
   });
 });
