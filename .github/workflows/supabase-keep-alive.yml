@@ -1,0 +1,40 @@
+# Keeps the free Supabase project from pausing (it pauses after 7 days with
+# no database activity). Calls /api/cron/keep-alive, which does a real read
+# with the server's service role key, so no Supabase key lives in GitHub.
+#
+# Repository secrets (Settings → Secrets and variables → Actions):
+#   APP_URL      deployed app origin, e.g. https://example.vercel.app (no trailing slash)
+#   CRON_SECRET  same value as the CRON_SECRET env var in Vercel
+#
+# This repo is public, so GitHub disables scheduled workflows after 60 days
+# with no commits. Re-enable from the Actions tab if that happens.
+name: Supabase keep-alive
+
+on:
+  schedule:
+    # Monday and Thursday, 17:00 UTC (9–10am Pacific).
+    - cron: "0 17 * * 1,4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read from the database
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          # --fail-with-body: any non-2xx status fails the step (and the job),
+          # so GitHub sends its failure email.
+          body=$(curl --silent --show-error --fail-with-body --max-time 30 \
+            --retry 2 --retry-delay 10 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$APP_URL/api/cron/keep-alive")
+          echo "$body"
+          echo "$body" | grep -q '"alive":true' || { echo "::error::Unexpected response"; exit 1; }
+          echo "alive at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
