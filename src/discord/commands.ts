@@ -64,9 +64,15 @@ async function myQr(interaction: Interaction): Promise<InteractionResponse> {
 
   const { token } = await issueRedeemCode(member.id);
   const link = `${requireEnv("APP_BASE_URL")}/redeem/${token}`;
+  // On some iPhones Safari, and the in-app browser built on it, refuses the
+  // link with "the address is invalid" while Chrome on the same phone opens
+  // it. The cause is a Safari-only setting on that phone, not the link, so
+  // say how to get past it. Opening the link elsewhere is safe: a page that
+  // never loaded never redeemed it, so it still works once.
   return reply(
     `Tap to get your permanent sign-in QR code. Save it to Photos and scan it every time you arrive and leave. ` +
-      `(Link works once, expires in ${REDEEM_TTL_MIN} minutes. Getting a new code turns your old one off.)\n${link}`,
+      `(Link works once, expires in ${REDEEM_TTL_MIN} minutes. Getting a new code turns your old one off.)\n` +
+      `If Safari says the address is invalid, press and hold the link, copy it, and open it in Chrome instead.\n${link}`,
     SUPPRESS_EMBEDS,
   );
 }
