@@ -395,6 +395,17 @@ The job does five things:
    check themselves anytime with `/hours` (private reply: all-time hours,
    plus progress toward the competition while one is set).
 
+**Backup keep-alive.** If the Vercel cron ever stops firing, the heartbeat
+stops with it. So a GitHub Actions workflow
+(`.github/workflows/supabase-keep-alive.yml`) also calls
+`/api/cron/keep-alive` every Monday and Thursday. That route has the same
+`CRON_SECRET` guard and does one read from `members`, nothing else. No
+Supabase key is stored in GitHub. The workflow needs two repository secrets:
+`APP_URL` (the deployed origin) and `CRON_SECRET`. Because the repo is
+public, GitHub turns scheduled workflows off after 60 days with no commits.
+GitHub emails a warning first, and you can turn it back on from the Actions
+tab.
+
 **Closing forgotten sessions.** Leadership signs everyone out at the end of
 the day with `/sign-out-all` in Discord (limited to members with one of the
 `ADMIN_ROLE_IDS` roles), or with the buttons under "Signed in now" on

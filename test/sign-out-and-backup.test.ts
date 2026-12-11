@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { GET as keepAlive } from "@/app/api/cron/keep-alive/route";
 import { GET as nightly } from "@/app/api/cron/nightly/route";
 import { signOutAll } from "@/db/sessions";
 import { handleCommand } from "@/discord/commands";
@@ -272,5 +273,22 @@ describe("toCsv", () => {
       '"a","b","c","d"\n"say ""hi""","x,y","line\nbreak",\n',
     );
     expect(toCsv([{ 'Build, "phase 1"': 1 }])).toBe('"Build, ""phase 1"""\n"1"\n');
+  });
+});
+
+describe("GET /api/cron/keep-alive", () => {
+  const request = (auth?: string) =>
+    new Request("http://localhost/api/cron/keep-alive", { headers: auth ? { authorization: auth } : {} });
+
+  it("rejects calls without the cron secret", async () => {
+    expect((await keepAlive(request())).status).toBe(401);
+    expect((await keepAlive(request("Bearer wrong"))).status).toBe(401);
+  });
+
+  it("reads the members table", async () => {
+    await addMember();
+    const res = await keepAlive(request("Bearer test-cron-secret"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ alive: true, members: 1 });
   });
 });
