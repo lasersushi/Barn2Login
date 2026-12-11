@@ -33,7 +33,7 @@ export async function listMembers(): Promise<Member[]> {
 
 // For /my-qr: makes sure the person running it has an active row with
 // their current Discord name, creating it the first time. has_phone_qr says
-// whether they already have a phone QR (Design.md §5a).
+// whether they've already redeemed a phone QR (Design.md §5a).
 export async function upsertMember(person: RosterPerson): Promise<Member & { has_phone_qr: boolean }> {
   const { firstName, lastName } = splitName(person.displayName);
   const [member] = await db()<(Member & { has_phone_qr: boolean })[]>`

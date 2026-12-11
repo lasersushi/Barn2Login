@@ -119,41 +119,6 @@ export async function postChannelMessage(channelId: string, content: string): Pr
 }
 
 // ---------------------------------------------------------------------------
-// Replying to an interaction with a file. A file can't ride in the JSON we
-// normally return to Discord's POST, so it goes to the callback endpoint as
-// multipart/form-data, and the route then answers the POST with 202 and no
-// body. The interaction ID and token in the path authorize it; no bot token.
-// https://discord.com/developers/docs/interactions/receiving-and-responding#create-interaction-response
-// ---------------------------------------------------------------------------
-
-const CHANNEL_MESSAGE_WITH_SOURCE = 4;
-
-export type ReplyFile = { name: string; contentType: string; data: Uint8Array };
-
-export async function replyWithFile(
-  interaction: { id: string; token: string },
-  data: { content: string; flags: number },
-  file: ReplyFile,
-): Promise<void> {
-  const form = new FormData();
-  form.append(
-    "payload_json",
-    JSON.stringify({
-      type: CHANNEL_MESSAGE_WITH_SOURCE,
-      data: { ...data, allowed_mentions: NO_PINGS, attachments: [{ id: 0, filename: file.name }] },
-    }),
-  );
-  // Copied into a plain ArrayBuffer-backed array, which is what Blob accepts.
-  form.append("files[0]", new Blob([new Uint8Array(file.data)], { type: file.contentType }), file.name);
-
-  const res = await fetch(
-    `${API}/interactions/${encodeURIComponent(interaction.id)}/${encodeURIComponent(interaction.token)}/callback`,
-    { method: "POST", body: form, cache: "no-store" },
-  );
-  if (!res.ok) throw new Error(`Discord returned ${res.status} to an interaction reply with a file.`);
-}
-
-// ---------------------------------------------------------------------------
 // OAuth2 for mentor login. Scope "identify" only: we need the user's ID.
 // ---------------------------------------------------------------------------
 

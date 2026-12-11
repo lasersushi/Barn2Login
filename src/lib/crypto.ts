@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { requireEnv } from "@/lib/env";
 
-// 32 random bytes, URL-safe. Used for QR codes and badges.
+// 32 random bytes, URL-safe. Used for redeem links and QR codes.
 export function randomToken(): string {
   return randomBytes(32).toString("base64url");
 }

@@ -1,5 +1,5 @@
 import { InteractionResponseType, InteractionType, verifyKey } from "discord-interactions";
-import { ALREADY_REPLIED, handleCommand } from "@/discord/commands";
+import { handleCommand } from "@/discord/commands";
 import type { Interaction } from "@/discord/types";
 
 // Discord POSTs every slash command here (HTTP interactions, no gateway).
@@ -28,11 +28,7 @@ export async function POST(req: Request) {
   }
 
   if (interaction.type === InteractionType.APPLICATION_COMMAND) {
-    const result = await handleCommand(interaction);
-    // The command already replied through Discord's callback endpoint (a
-    // reply with a file). Discord asks for a 202 with no body then.
-    if (result === ALREADY_REPLIED) return new Response(null, { status: 202 });
-    return Response.json(result);
+    return Response.json(await handleCommand(interaction));
   }
 
   return new Response("unsupported interaction type", { status: 400 });
