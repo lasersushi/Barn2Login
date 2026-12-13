@@ -1,7 +1,10 @@
 "use client";
 
 import type QrScanner from "qr-scanner";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/button";
+import { Logo } from "@/components/logo";
+import { Notice } from "@/components/notice";
 
 type ScanResponse =
   | {
@@ -122,7 +125,7 @@ export function Kiosk() {
   }, []);
 
   return (
-    <main className="relative flex h-screen flex-col items-center justify-center gap-6 overflow-hidden bg-zinc-950 p-8 text-white">
+    <main className="relative flex h-screen flex-col items-center justify-center gap-10 overflow-hidden bg-paper p-10 text-ink">
       {/*
         Never hide the video with display:none. qr-scanner treats a hidden
         video as a Safari playback hazard and permanently forces it to
@@ -131,23 +134,28 @@ export function Kiosk() {
         The wrapper is also where qr-scanner draws its scan-region box.
       */}
       <div className={armed ? "relative" : "pointer-events-none absolute opacity-0"}>
-        <video ref={videoRef} className="max-h-[70vh] max-w-full rounded-2xl" muted playsInline />
+        <video ref={videoRef} className="max-h-[62vh] max-w-full border border-ink" muted playsInline />
       </div>
 
       {!armed && (
-        <div className="flex flex-col items-center gap-4 text-center">
-          <h1 className="text-4xl font-semibold">Barn 2 Sign-In</h1>
-          <button onClick={start} className="rounded-xl bg-white px-10 py-5 text-2xl font-semibold text-black">
+        <div className="flex flex-col items-center gap-14 text-center">
+          <Logo height={168} priority />
+          <Button variant="primary" size="xl" onClick={start}>
             Start
-          </button>
-          {cameraError && <p className="max-w-md text-red-400">{cameraError}</p>}
+          </Button>
+          {cameraError && (
+            <Notice tone="error" className="max-w-md text-left">
+              {cameraError}
+            </Notice>
+          )}
         </div>
       )}
 
       {armed && !result && (
-        <p className="text-2xl text-zinc-300">
-          Hold your QR code up to the camera. No code yet? Run /my-qr in Discord.
-        </p>
+        <div className="flex flex-col items-center gap-3 text-center">
+          <p className="font-title text-5xl leading-tight">Hold your QR code up to the camera</p>
+          <p className="text-2xl text-muted">No code yet? Run /my-qr in Discord.</p>
+        </div>
       )}
 
       {result && <ResultCard result={result} />}
@@ -158,31 +166,53 @@ export function Kiosk() {
 function ResultCard({ result }: { result: ScanResponse }) {
   if (!result.ok) {
     return (
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-red-700 p-10 text-center">
-        <p className="text-4xl font-semibold">Not signed in</p>
-        <p className="max-w-xl text-2xl">{result.message}</p>
-      </div>
+      <ResultScreen className="bg-red text-paper">
+        <p className="text-3xl font-semibold">Not signed in</p>
+        <p className="max-w-3xl font-title text-6xl leading-tight">{result.message}</p>
+      </ResultScreen>
     );
   }
 
   const checkedIn = result.action === "check_in";
   return (
-    <div
-      className={`absolute inset-0 flex flex-col items-center justify-center gap-6 p-10 text-center ${
-        checkedIn ? "bg-emerald-700" : "bg-sky-700"
-      }`}
-    >
+    <ResultScreen className={checkedIn ? "bg-blue text-paper" : "bg-paper text-ink"}>
+      <p className="text-3xl font-semibold">{checkedIn ? "Signed in" : "Signed out"}</p>
       {result.photoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={result.photoUrl} alt="" className="h-56 w-56 rounded-full object-cover" />
+        <img
+          src={result.photoUrl}
+          alt=""
+          className={`size-56 rounded-full object-cover ring-4 ${checkedIn ? "ring-paper" : "ring-ink"}`}
+        />
       ) : (
-        <div className="flex h-56 w-56 items-center justify-center rounded-full bg-white/20 text-7xl font-semibold">
+        <div
+          className={`flex size-56 items-center justify-center rounded-full border-4 font-title text-8xl ${
+            checkedIn ? "border-paper" : "border-ink"
+          }`}
+        >
           {initials(result.name)}
         </div>
       )}
-      <p className="text-6xl font-semibold">{result.name}</p>
-      <p className="text-3xl">{checkedIn ? "Welcome!" : "See you next time!"}</p>
-      <p className="text-2xl text-white/80">{result.detail}</p>
+      <p className="font-title text-8xl leading-none">{result.name}</p>
+      <p className="text-4xl">{checkedIn ? "Welcome!" : "See you next time!"}</p>
+      <p className={`text-2xl ${checkedIn ? "text-paper/85" : "text-muted"}`}>{result.detail}</p>
+    </ResultScreen>
+  );
+}
+
+// The full-screen field every result uses. The slatted bar along the bottom,
+// cut like the logo's 2, empties over the time the result stays up.
+function ResultScreen({ className, children }: { className: string; children: ReactNode }) {
+  return (
+    <div className={`absolute inset-0 flex flex-col items-center justify-center gap-7 p-12 text-center ${className}`}>
+      {children}
+      <div
+        aria-hidden
+        className="absolute inset-x-12 bottom-10 h-4 origin-left motion-reduce:[animation:none]"
+        style={{ animation: `drain ${RESULT_SHOWN_MS}ms linear forwards` }}
+      >
+        <div className="slats h-full w-full opacity-60" />
+      </div>
     </div>
   );
 }

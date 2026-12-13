@@ -1,26 +1,94 @@
 @import "tailwindcss";
 
+/*
+  Barn 2 linework. Taken from the team logo: black lines on white, and the
+  logo's blue for anything live (current tab, primary action, signed in).
+  Red is only for errors and actions that take something away. Flat on
+  purpose: no shadows or gradients anywhere.
+*/
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --paper: #ffffff;
+  --ink: #111111;
+  --muted: #555555;
+  /* Placeholders and disabled text; the lightest gray that still passes 4.5:1. */
+  --faint: #767676;
+  --rule: #e6e6e6;
+  --blue: #0059a4;
+  --blue-dark: #00467f;
+  --blue-wash: #e6eef7;
+  --red: #c4302b;
+  --red-wash: #fbeceb;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-rule: var(--rule);
+  --color-blue: var(--blue);
+  --color-blue-dark: var(--blue-dark);
+  --color-blue-wash: var(--blue-wash);
+  --color-red: var(--red);
+  --color-red-wash: var(--red-wash);
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: 2px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* Titles echo the logo's wordmark: italic and a little extended. */
+@utility font-title {
+  font-style: italic;
+  font-weight: 700;
+  font-variation-settings: "wdth" 116;
+  letter-spacing: -0.01em;
+}
+
+/*
+  The logo's 2 is cut into slats. Hours are drawn the same way: one slat per
+  unit on a fixed scale, slanted like the wordmark. --slat is the slat pitch.
+*/
+@utility slats {
+  background-image: repeating-linear-gradient(
+    90deg,
+    currentColor 0 calc(var(--slat, 6px) - 2px),
+    transparent calc(var(--slat, 6px) - 2px) var(--slat, 6px)
+  );
+  transform: skewX(-20deg);
+}
+
+::selection {
+  background: var(--blue);
+  color: var(--paper);
+}
+
+html {
+  color-scheme: light;
+  accent-color: var(--blue);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+/* qr-scanner draws its scan-region corners with an inline yellow stroke. */
+.scan-region-highlight-svg {
+  stroke: var(--blue) !important;
+}
+
+/* The kiosk's result bar empties over the time the result stays up. */
+@keyframes drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
