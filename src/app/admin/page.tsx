@@ -1,18 +1,23 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { fetchGuildMembers, type GuildMember } from "@/discord/api";
 import { listMembers, syncRoster, type Member } from "@/db/members";
 import { autoSignOut, listFlaggedSessions, listOpenSessions, LONG_SESSION_FLAG } from "@/db/sessions";
 import { getAutoSignOutTime } from "@/db/settings";
 import { belongsOnRoster, requireAdmin } from "@/lib/auth";
 import { formatClockTime, formatDate, formatDuration, formatTime } from "@/lib/time";
+import { Button } from "@/components/button";
+import { Field, inputClass } from "@/components/field";
+import { Notice } from "@/components/notice";
+import { Empty, Section } from "@/components/section";
+import { Table, Td, Th, Tr } from "@/components/table";
+import { Tag } from "@/components/tag";
 import {
-  logoutAction,
   overrideSignInAction,
   setAutoSignOutAction,
   signOutAllAction,
   signOutMemberAction,
 } from "./actions";
+import { AdminHeader, AdminMain, PageTitle } from "./admin-header";
 
 export const metadata: Metadata = { title: "Roster" };
 
@@ -62,158 +67,171 @@ export default async function AdminPage({
   const signedIn = new Set(open.map((s) => s.member_id));
 
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-10 p-6">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Roster</h1>
-        <div className="flex items-center gap-4">
-          <Link href="/admin/hours" className="text-sm underline">
-            Hours
-          </Link>
-          <Link href="/admin/badges" className="text-sm underline">
-            Badges
-          </Link>
-          <form action={logoutAction}>
-            <button className="text-sm text-zinc-500 underline">Log out</button>
-          </form>
-        </div>
-      </header>
-
-      {error && ERRORS[error] && <p className="rounded-md bg-red-100 p-3 text-red-800">{ERRORS[error]}</p>}
-      {/* Built from the time just read back from the database, so it shows what was actually saved. */}
-      {saved === "auto-sign-out" && (
-        <p className="rounded-md bg-emerald-100 p-3 text-emerald-900">
-          {autoTime ? `Saved. Auto sign-out is now ${formatClockTime(autoTime)}.` : "Saved. Auto sign-out is off."}
-        </p>
-      )}
-      {syncError && (
-        <p className="rounded-md bg-amber-100 p-3 text-amber-900">
-          Couldn&apos;t sync the roster with Discord ({syncError}). This is the roster as of the last sync. Check
-          that &quot;Server Members Intent&quot; is on in the Developer Portal&apos;s Bot tab.
-        </p>
-      )}
-
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold">Signed in now ({open.length})</h2>
-          {open.length > 0 && (
-            <form action={signOutAllAction}>
-              <button className="rounded-md bg-black px-3 py-1 text-white">Sign out everyone</button>
-            </form>
+    <>
+      <AdminHeader current="roster" />
+      <AdminMain>
+        <div className="flex flex-col gap-4">
+          <PageTitle title="Roster" />
+          {error && ERRORS[error] && <Notice tone="error">{ERRORS[error]}</Notice>}
+          {/* Built from the time just read back from the database, so it shows what was actually saved. */}
+          {saved === "auto-sign-out" && (
+            <Notice tone="success">
+              {autoTime ? `Saved. Auto sign-out is now ${formatClockTime(autoTime)}.` : "Saved. Auto sign-out is off."}
+            </Notice>
+          )}
+          {syncError && (
+            <Notice tone="warning">
+              Couldn&apos;t sync the roster with Discord ({syncError}). This is the roster as of the last sync. Check
+              that &quot;Server Members Intent&quot; is on in the Developer Portal&apos;s Bot tab.
+            </Notice>
           )}
         </div>
-        {open.length === 0 && <p className="text-zinc-500">Nobody is signed in.</p>}
-        {open.map((s) => (
-          <form key={s.member_id} action={signOutMemberAction} className="flex items-center gap-3">
-            <input type="hidden" name="memberId" value={s.member_id} />
-            <span className="w-48 font-medium">
-              {s.first_name} {s.last_name}
-            </span>
-            <span className="text-sm text-zinc-500">
-              since {formatDate(s.check_in_at)}, {formatTime(s.check_in_at)}
-            </span>
-            <button className="text-xs underline">Sign out</button>
-          </form>
-        ))}
-      </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-xl font-semibold">Auto sign-out</h2>
-        <p className="text-sm text-zinc-500">
-          {autoTime
-            ? `Anyone still signed in at ${formatClockTime(autoTime)} (Pacific) is signed out as of ${formatClockTime(autoTime)}.`
-            : "Off. Forgotten sign-outs stay open until someone signs them out or the member scans again."}
-        </p>
-        <div className="flex flex-wrap items-center gap-3">
-          <form action={setAutoSignOutAction} className="flex items-center gap-2">
-            <input
-              type="time"
-              name="time"
-              required
-              defaultValue={autoTime ?? "21:00"}
-              className="rounded-md border border-zinc-300 px-2 py-1"
-            />
-            <button className="rounded-md bg-black px-3 py-1 text-white">{autoTime ? "Save" : "Turn on"}</button>
-          </form>
-          {autoTime && (
-            <form action={setAutoSignOutAction}>
-              <input type="hidden" name="time" value="" />
-              <button className="text-sm underline">Turn off</button>
+        <div className="grid gap-12 lg:grid-cols-[1fr_320px] lg:gap-14">
+          <Section
+            title="Signed in now"
+            count={open.length}
+            action={
+              open.length > 0 && (
+                <form action={signOutAllAction}>
+                  <Button variant="danger" size="sm">
+                    Sign out everyone
+                  </Button>
+                </form>
+              )
+            }
+          >
+            {open.length === 0 && <Empty>Nobody is signed in.</Empty>}
+            {open.length > 0 && (
+              <ul className="border-t border-ink">
+                {open.map((s) => (
+                  <li key={s.member_id} className="border-b border-rule">
+                    <form action={signOutMemberAction} className="flex min-h-12 items-center gap-4 py-2">
+                      <input type="hidden" name="memberId" value={s.member_id} />
+                      <span aria-hidden className="size-2.5 shrink-0 bg-blue" />
+                      <span className="flex flex-1 flex-wrap items-baseline justify-between gap-x-4">
+                        <span className="font-medium">
+                          {s.first_name} {s.last_name}
+                        </span>
+                        <span className="text-sm text-muted">
+                          since {formatDate(s.check_in_at)}, {formatTime(s.check_in_at)}
+                        </span>
+                      </span>
+                      <Button size="sm">Sign out</Button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+
+          <Section
+            title="Auto sign-out"
+            className="lg:border-l lg:border-ink lg:pl-10"
+            description={
+              autoTime
+                ? `Anyone still signed in at ${formatClockTime(autoTime)} (Pacific) is signed out as of ${formatClockTime(autoTime)}.`
+                : "Off. Forgotten sign-outs stay open until someone signs them out or the member scans again."
+            }
+          >
+            <form action={setAutoSignOutAction} className="flex items-end gap-2">
+              <Field label="Time" className="flex-1">
+                <input type="time" name="time" required defaultValue={autoTime ?? "21:00"} className={inputClass} />
+              </Field>
+              <Button variant="primary">{autoTime ? "Save" : "Turn on"}</Button>
             </form>
-          )}
+            {autoTime && (
+              <form action={setAutoSignOutAction}>
+                <input type="hidden" name="time" value="" />
+                <Button variant="quiet" size="sm" className="-ml-3">
+                  Turn off
+                </Button>
+              </form>
+            )}
+          </Section>
         </div>
-      </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-xl font-semibold">Flagged sessions ({flagged.length})</h2>
-        <p className="text-sm text-zinc-500">Last 14 days. Fix wrong hours on the Hours page.</p>
-        {flagged.length === 0 && <p className="text-zinc-500">Nothing flagged.</p>}
-        {flagged.length > 0 && (
-          <table className="w-full text-left text-sm">
-            <thead className="text-zinc-500">
+        <Section
+          title="Flagged sessions"
+          count={flagged.length}
+          description="Last 14 days. Fix wrong hours on the Hours page."
+        >
+          {flagged.length === 0 && <Empty>Nothing flagged.</Empty>}
+          {flagged.length > 0 && (
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Name</Th>
+                  <Th>When</Th>
+                  <Th numeric>Length</Th>
+                  <Th>Flags</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {flagged.map((f) => (
+                  <Tr key={f.id}>
+                    <Td className="font-medium">
+                      {f.first_name} {f.last_name}
+                    </Td>
+                    <Td className="whitespace-nowrap text-muted">
+                      {formatDate(f.check_in_at)}, {formatTime(f.check_in_at)}–
+                      {f.check_out_at ? formatTime(f.check_out_at) : "now"}
+                    </Td>
+                    <Td numeric>{f.check_out_at ? formatDuration(f.check_in_at, f.check_out_at) : "open"}</Td>
+                    <Td>
+                      <span className="flex flex-wrap gap-1.5">
+                        {f.flags.map((flag) => (
+                          <Tag key={flag}>{FLAG_LABELS[flag] ?? flag}</Tag>
+                        ))}
+                      </span>
+                    </Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
+        </Section>
+
+        <Section
+          title="All members"
+          count={members.length}
+          description="Everyone with the member role in Discord, using their server nickname. To add someone, give them the role; to remove them, take it away. Their hours stay either way."
+        >
+          <Table>
+            <thead>
               <tr>
-                <th className="py-2">Name</th>
-                <th>When</th>
-                <th>Length</th>
-                <th>Flags</th>
+                <Th>Name</Th>
+                <Th>Discord</Th>
+                <Th>Status</Th>
+                <Th numeric>Sign-in</Th>
               </tr>
             </thead>
             <tbody>
-              {flagged.map((f) => (
-                <tr key={f.id} className="border-t border-zinc-200">
-                  <td className="py-2">
-                    {f.first_name} {f.last_name}
-                  </td>
-                  <td>
-                    {formatDate(f.check_in_at)}, {formatTime(f.check_in_at)}–
-                    {f.check_out_at ? formatTime(f.check_out_at) : "now"}
-                  </td>
-                  <td>{f.check_out_at ? formatDuration(f.check_in_at, f.check_out_at) : "open"}</td>
-                  <td>{f.flags.map((flag) => FLAG_LABELS[flag] ?? flag).join(", ")}</td>
-                </tr>
+              {members.map((m) => (
+                <Tr key={m.id} className={m.active ? undefined : "text-faint"}>
+                  <Td className="font-medium">{fullName(m)}</Td>
+                  <Td className={m.active ? "text-muted" : undefined}>
+                    {m.discord_id ? discordLabel(m.discord_id, guildById) : "—"}
+                  </Td>
+                  <Td>{m.active ? "Active" : "Inactive (no member role)"}</Td>
+                  <Td numeric>
+                    {signedIn.has(m.id) ? (
+                      <Tag tone="live">Signed in</Tag>
+                    ) : m.active ? (
+                      // Override for a dead phone. Signs out the normal way.
+                      <form action={overrideSignInAction}>
+                        <input type="hidden" name="memberId" value={m.id} />
+                        <Button size="sm">Sign in now</Button>
+                      </form>
+                    ) : null}
+                  </Td>
+                </Tr>
               ))}
             </tbody>
-          </table>
-        )}
-      </section>
-
-      <section className="flex flex-col gap-3">
-        <h2 className="text-xl font-semibold">All members ({members.length})</h2>
-        <p className="text-sm text-zinc-500">
-          Everyone with the member role in Discord, using their server nickname. To add someone, give them the role;
-          to remove them, take it away. Their hours stay either way.
-        </p>
-        <table className="w-full text-left text-sm">
-          <thead className="text-zinc-500">
-            <tr>
-              <th className="py-2">Name</th>
-              <th>Discord</th>
-              <th>Status</th>
-              <th>Sign-in</th>
-            </tr>
-          </thead>
-          <tbody>
-            {members.map((m) => (
-              <tr key={m.id} className={`border-t border-zinc-200 ${m.active ? "" : "text-zinc-400"}`}>
-                <td className="py-2">{fullName(m)}</td>
-                <td>{m.discord_id ? discordLabel(m.discord_id, guildById) : "—"}</td>
-                <td>{m.active ? "Active" : "Inactive (no member role)"}</td>
-                <td>
-                  {signedIn.has(m.id) ? (
-                    <span className="text-xs text-emerald-700">Signed in</span>
-                  ) : m.active ? (
-                    // Override for a dead phone. Signs out the normal way.
-                    <form action={overrideSignInAction}>
-                      <input type="hidden" name="memberId" value={m.id} />
-                      <button className="text-xs underline">Sign in now</button>
-                    </form>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-    </main>
+          </Table>
+        </Section>
+      </AdminMain>
+    </>
   );
 }
 
